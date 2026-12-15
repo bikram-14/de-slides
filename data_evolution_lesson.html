@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>From Files to the Lakehouse – Evolution of Data Warehousing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B1020;--card:#141B2D;--txt:#F8FAFC;--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;-webkit-user-select:none;user-select:none}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;background-color:var(--bg);
+  background-image:radial-gradient(rgba(255,255,255,.075) 1.6px,transparent 1.7px);background-size:40px 40px;
+  color:var(--txt);font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow:hidden;cursor:pointer}
+.slide{position:absolute;inset:0;display:none}
+.slide.cur{display:block}
+.fx{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:visible}
+
+/* title + era */
+.title{position:absolute;left:80px;top:30px;height:80px;display:flex;align-items:center;font-size:56px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
+.num{display:inline-flex;align-items:center;justify-content:center;width:72px;height:72px;margin-right:24px;border-radius:18px;
+  border:3px solid var(--c);background:rgba(var(--rgb),.14);font:700 40px var(--mono)}
+.era{position:absolute;right:80px;top:46px;font:700 28px var(--mono);padding:8px 22px;border-radius:999px;border:2px solid rgba(255,255,255,.28);background:var(--card)}
+
+/* reveal system */
+.it{opacity:0;transform:scale(.94);transition:opacity .4s ease,transform .4s ease,box-shadow .4s ease}
+.it.on{opacity:1;transform:scale(1)}
+.it.on.old{opacity:.5}
+.sv{opacity:0;transition:opacity .4s ease,filter .4s ease}
+.sv.on{opacity:1}
+.sv.on.old{opacity:.5}
+.sv.on.new{filter:drop-shadow(0 0 8px var(--c))}
+.it.on.old.nodim,.sv.on.old.nodim{opacity:1}
+.slide.lit .it.on.old,.slide.lit .sv.on.old{opacity:1}
+
+/* cards */
+.card{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 16px;text-align:center;
+  background:var(--card);border:1px solid rgba(255,255,255,.1);border-radius:16px;box-shadow:inset 0 3px 0 var(--c)}
+.card .nm{font-size:32px;font-weight:700;line-height:1.15}
+.card .sb{font:500 26px/1.3 var(--mono)}
+.card .alt{display:none}
+.card.bad .alt{display:block}.card.bad .norm{display:none}
+.card.bad{--c:#F472B6!important;--rgb:244,114,182!important}
+.card.it.on.new{animation:pulse 2.6s ease-in-out infinite}
+@keyframes pulse{
+ 0%,100%{box-shadow:inset 0 3px 0 var(--c),0 0 0 2px var(--c),0 0 26px rgba(var(--rgb),.35)}
+ 50%{box-shadow:inset 0 3px 0 var(--c),0 0 0 2px var(--c),0 0 54px rgba(var(--rgb),.62)}}
+
+/* tags / labels */
+.tag{position:absolute;padding:8px 18px;border:2px solid var(--c);background:var(--card);border-radius:12px;font:700 26px var(--mono);white-space:nowrap}
+.tag.it.on.new{box-shadow:0 0 24px rgba(var(--rgb),.5)}
+.tx{position:absolute;text-align:center;font-weight:800;line-height:1}
+
+/* table */
+.tbl{position:absolute;display:grid;background:var(--card);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:14px;font:500 26px var(--mono);box-shadow:inset 0 3px 0 var(--c)}
+.tbl .tcap{grid-column:1/-1;padding:4px 14px 10px;font-weight:700}
+.tbl .c{padding:11px 14px;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap;transition:opacity .4s,background .4s,box-shadow .4s}
+.tbl .h{font-weight:700;background:rgba(255,255,255,.06)}
+.tbl.it.on.new{box-shadow:inset 0 3px 0 var(--c),0 0 0 2px var(--c),0 0 40px rgba(var(--rgb),.4)}
+.tbl.hl .c{opacity:.25}
+.tbl.hl .c.rev{opacity:1;background:rgba(52,211,153,.2);box-shadow:inset 0 0 0 2px #34D399}
+
+/* drawing arrows */
+.ln{stroke-dasharray:1 2;stroke-dashoffset:1;transition:stroke-dashoffset .7s ease .05s}
+.sv.on .ln{stroke-dashoffset:0}
+.hd{opacity:0;transition:opacity .2s ease}
+.sv.on .hd{opacity:1;transition-delay:.65s}
+.pk{opacity:0;transition:opacity .3s ease .9s}
+.sv.on .pk{opacity:1}
+
+/* recap nodes */
+.node{position:absolute;width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--card);
+  border:3px solid var(--c);font:700 32px var(--mono)}
+.node.it.on.new{box-shadow:0 0 30px rgba(var(--rgb),.6)}
+
+/* cover */
+.cvt{position:absolute;left:0;width:1920px;top:180px;text-align:center;font-size:104px;font-weight:800;letter-spacing:-2px}
+.cvt span{border-bottom:10px solid #22D3EE}
+.cvs{position:absolute;left:0;width:1920px;top:360px;text-align:center;font-size:40px;font-weight:600}
+
+/* caption + controls */
+#cap{position:absolute;left:80px;bottom:56px;width:1250px;height:120px;font-size:34px;line-height:1.3;font-weight:600;display:flex;align-items:center;
+  border-left:6px solid #22D3EE;padding-left:28px}
+#cap.in{animation:capin .35s ease}
+@keyframes capin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#cap b{font-weight:800;border-bottom:3px solid #22D3EE}
+#ctl{position:absolute;right:80px;bottom:44px;width:450px;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+#cnt{font:700 28px var(--mono)}
+.btns{display:flex;gap:16px}
+.btns button{width:64px;height:64px;border-radius:16px;background:var(--card);border:1px solid rgba(255,255,255,.3);color:var(--txt);font-size:28px;cursor:pointer}
+.btns button:hover{background:#1f2a46}
+#blk{position:fixed;inset:0;background:#000;display:none;z-index:99}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="slides"></div>
+  <div id="cap"></div>
+  <div id="ctl">
+    <div id="cnt"></div>
+    <div class="btns"><button id="bp" tabindex="-1" aria-label="Previous step">◀</button><button id="bn" tabindex="-1" aria-label="Next step">▶</button></div>
+  </div>
+</div>
+<div id="blk"></div>
+
+<script>
+/* ================= helpers ================= */
+const C={cy:['#22D3EE','34,211,238'],pu:['#A78BFA','167,139,250'],gr:['#34D399','52,211,153'],am:['#FBBF24','251,191,36'],
+         pk:['#F472B6','244,114,182'],wh:['#F8FAFC','248,250,252'],br:['#D9A066','217,160,102'],sl:['#CBD5E1','203,213,225']};
+const WAVE='<path d="M6 22c6-6 10 6 16 0s10 6 16 0 10 6 16 0"/>';
+const ICON={
+ db:'<ellipse cx="32" cy="14" rx="20" ry="8"/><path d="M12 14v36c0 4.4 9 8 20 8s20-3.6 20-8V14"/><path d="M12 32c0 4.4 9 8 20 8s20-3.6 20-8"/>',
+ sheet:'<rect x="8" y="8" width="48" height="48" rx="6"/><path d="M8 24h48M8 40h48M24 8v48M40 8v48"/>',
+ file:'<path d="M16 6h22l12 12v40H16z"/><path d="M38 6v12h12"/><path d="M24 34h20M24 44h20"/>',
+ user:'<circle cx="32" cy="22" r="10"/><path d="M12 56c0-12 9-18 20-18s20 6 20 18"/>',
+ app:'<rect x="6" y="10" width="52" height="40" rx="6"/><path d="M6 22h52M24 58h16M32 50v8"/>',
+ server:'<rect x="8" y="10" width="48" height="16" rx="4"/><rect x="8" y="34" width="48" height="16" rx="4"/><path d="M16 18h4M16 42h4M44 18h4M44 42h4"/>',
+ gear:'<circle cx="32" cy="32" r="9"/><path d="M32 6v10M32 48v10M6 32h10M48 32h10M14 14l7 7M43 43l7 7M50 14l-7 7M21 43l-7 7"/>',
+ chart:'<path d="M8 8v48h48"/><rect x="16" y="32" width="8" height="18"/><rect x="30" y="22" width="8" height="28"/><rect x="44" y="12" width="8" height="38"/>',
+ cloud:'<path d="M18 48h30a10 10 0 0 0 2-19.8A14 14 0 0 0 22.5 24 11 11 0 0 0 18 48z"/>',
+ warehouse:'<path d="M6 28L32 10l26 18"/><path d="M12 26v30h40V26"/><path d="M24 56V38h16v18"/>',
+ lake:WAVE+'<path d="M6 36c6-6 10 6 16 0s10 6 16 0 10 6 16 0"/><path d="M6 50c6-6 10 6 16 0s10 6 16 0 10 6 16 0"/>',
+ lakehouse:'<path d="M6 28L32 8l26 20"/><path d="M6 42c6-6 10 6 16 0s10 6 16 0 10 6 16 0"/><path d="M6 54c6-6 10 6 16 0s10 6 16 0 10 6 16 0"/>',
+ store:'<path d="M10 28v26h44V28"/><path d="M6 28l5-16h42l5 16z"/><path d="M26 54V40h12v14"/>',
+ image:'<rect x="6" y="10" width="52" height="44" rx="6"/><circle cx="22" cy="26" r="5"/><path d="M6 46l16-14 14 12 8-6 14 12"/>',
+ sensor:'<circle cx="32" cy="32" r="5"/><path d="M20 20a17 17 0 0 0 0 24M44 20a17 17 0 0 1 0 24M12 12a29 29 0 0 0 0 40M52 12a29 29 0 0 1 0 40"/>',
+ clock:'<circle cx="32" cy="32" r="24"/><path d="M32 18v15l10 6"/>',
+ json:'<text x="32" y="44" font-size="34" font-family="JetBrains Mono,monospace" font-weight="700" fill="var(--c)" stroke="none" text-anchor="middle">{ }</text>'
+};
+const ic=k=>`<svg viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="var(--c)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const at=o=>(o.b==null?'':` data-b="${o.b}"`)+(o.off?` data-off="${o.off}"`:'')+(o.focus?` data-focus="${[].concat(o.focus).join(',')}"`:'')+(o.bad?` data-bad="${o.bad}"`:'')+(o.hl?` data-hl="${o.hl}"`:'');
+const cl=o=>o.b==null?'':' it';
+const sty=(o,x='')=>`style="--c:${C[o.col||'cy'][0]};--rgb:${C[o.col||'cy'][1]};${x}"`;
+let cur;
+
+function card(o){
+  cur.html+=`<div class="card${cl(o)} ${o.cls||''}"${at(o)} ${sty(o,`left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h}px;`)}>`+
+   (o.ic?`<div class="ic">${ic(o.ic)}</div>`:'')+
+   `<div class="nm"${o.nmS?` style="font-size:${o.nmS}px"`:''}>${o.name}</div>`+
+   (o.sub?`<div class="sb norm">${o.sub}</div>`:'')+(o.alt?`<div class="sb alt">${o.alt}</div>`:'')+`</div>`;
+}
+function tag(o){
+  cur.html+=`<div class="tag${cl(o)} ${o.cls||''}"${at(o)} ${sty(o,`left:${o.x}px;top:${o.y}px;`)}>${o.t}</div>`;
+}
+function tx(o){
+  cur.html+=`<div class="tx${cl(o)}"${at(o)} ${sty(o,`left:${o.x}px;top:${o.y}px;width:${o.w}px;font-size:${o.s}px;`)}>${o.t}</div>`;
+}
+function zone(o){
+  cur.svg+=`<g class="sv nodim"${at(o)} ${sty(o)}><rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="24" fill="rgba(${C[o.col][1]},.04)" stroke="${C[o.col][0]}" stroke-opacity=".7" stroke-width="2.5" stroke-dasharray="14 10"/></g>`;
+  cur.html+=`<div class="tag it nodim"${at(o)} ${sty(o,`left:${o.x+28}px;top:${o.y-26}px;`)}>${o.t}</div>`;
+}
+function arrow(pts,col,b,o={}){
+  const [c]=C[col],n=pts.length,[x1,y1]=pts[n-2],[x2,y2]=pts[n-1];
+  const a=Math.atan2(y2-y1,x2-x1),L=24,W=12,bx=x2-L*Math.cos(a),by=y2-L*Math.sin(a),px=-Math.sin(a)*W,py=Math.cos(a)*W;
+  const body=o.nohead?pts:pts.slice(0,n-1).concat([[bx,by]]);
+  const d='M'+body.map(p=>p.join(' ')).join(' L ');
+  const full='M'+pts.map(p=>p.join(' ')).join(' L ');
+  const cls=b==null?'sv on':'sv';
+  cur.svg+=`<g class="${cls}"${at({b,off:o.off,focus:o.focus})} style="--c:${c}"><path class="ln" pathLength="1" d="${d}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="butt" stroke-linejoin="round"/>`+
+   (o.nohead?'':`<polygon class="hd" points="${x2},${y2} ${bx+px},${by+py} ${bx-px},${by-py}" fill="${c}"/>`)+
+   (o.pk?`<circle class="pk" r="9" fill="#F8FAFC"><animateMotion dur="${o.dur||2.4}s" repeatCount="indefinite" path="${full}"/></circle>`:'')+`</g>`;
+}
+function table(o){
+  let k='';
+  if(o.cap)k+=`<div class="tcap">${o.cap}</div>`;
+  o.head.forEach((h,i)=>k+=`<div class="c h${i===o.rev?' rev':''}">${h}</div>`);
+  o.rows.forEach(r=>r.forEach((v,i)=>k+=`<div class="c${i===o.rev?' rev':''}">${v}</div>`));
+  cur.html+=`<div class="tbl it"${at(o)} ${sty(o,`left:${o.x}px;top:${o.y}px;width:${o.w}px;grid-template-columns:${o.cols};`)}>${k}</div>`;
+}
+
+const slides=[];
+function slide(meta,fn){cur={svg:'',html:''};fn();slides.push(Object.assign({lit:[]},meta,{svg:cur.svg,html:cur.html}));}
+
+/* ================= SLIDES ================= */
+
+/* 0 · COVER */
+slide({cover:true,caps:['Click, press → or Space to begin.']},()=>{
+  cur.html+=`<div class="cvt">From Files to the <span>Lakehouse</span></div><div class="cvs">How data storage evolved into modern data warehousing</div>`;
+  [['sheet','am','Files'],['db','gr','Database'],['warehouse','pu','Warehouse'],['lake','cy','Data Lake'],['lakehouse','gr','Lakehouse']].forEach((v,i)=>{
+    const x=135+i*350;
+    card({x,y:560,w:250,h:210,col:v[1],ic:v[0],name:v[2]});
+    if(i<4)arrow([[x+250,665],[x+350,665]],v[1]);
+  });
+});
+
+/* 1 · FILES & EXCEL */
+slide({title:'Files &amp; Excel',era:'Early days',col:'am',caps:[
+  'Where did businesses keep their data at first?',
+  'Every business creates data: sales, customers, stock.',
+  'Much of it lived in <b>Excel</b> sheets…',
+  '…and in plain <b>files</b> like CSV and text.',
+  'Files get copied and emailed. Which one is the latest?',
+  'Hard to share, easy to break, slow when data grows.'
+]},()=>{
+  card({x:110,y:290,w:340,h:240,col:'cy',ic:'store',name:'Business',sub:'sales · customers',b:1});
+  arrow([[450,380],[620,270]],'gr',2,{pk:1});
+  card({x:620,y:170,w:380,h:200,col:'gr',ic:'sheet',name:'Excel sheets',sub:'.xlsx',b:2});
+  arrow([[450,440],[620,500]],'am',3,{pk:1});
+  card({x:620,y:400,w:380,h:200,col:'am',ic:'file',name:'Files',sub:'CSV · TXT',b:3});
+  arrow([[1000,270],[1260,360]],'pk',4);
+  arrow([[1000,500],[1260,430]],'pk',4);
+  card({x:1260,y:270,w:560,h:250,col:'pk',name:'Many copies',sub:'sales_final.xlsx<br>sales_final_v2.xlsx<br>sales_REAL_final.xlsx',b:4});
+  ['Hard to share','Errors creep in','Slow when big'].forEach((t,i)=>card({x:120+i*580,y:700,w:520,h:100,col:'pk',name:t,b:5}));
+});
+
+/* 2 · DATABASE */
+slide({title:'The Database',era:'Operational era',col:'gr',caps:[
+  'Next: businesses moved their data into databases.',
+  'An <b>application</b> runs the daily business: orders, payments, sign-ups.',
+  'Data is stored safely in a <b>relational database</b>.',
+  'Neat tables: rows and columns. Easy to find and trust.',
+  'Four everyday actions: add, change, remove, read.',
+  'This daily work is called <b>OLTP</b>.'
+]},()=>{
+  card({x:160,y:200,w:340,h:250,col:'pu',ic:'app',name:'Application',sub:'orders · payments',b:1});
+  arrow([[500,325],[700,325]],'pu',2,{pk:1});
+  card({x:700,y:190,w:380,h:270,col:'gr',ic:'db',name:'Database',sub:'Oracle · MySQL<br>SQL Server',b:2});
+  arrow([[1080,325],[1300,325]],'gr',3,{pk:1});
+  table({x:1300,y:165,w:480,cols:'90px 150px 1fr',cap:'customers',head:['ID','Name','Paid'],rows:[['101','Amit','5000'],['102','Raj','7000'],['103','Sam','9000']],col:'gr',b:3});
+  [['INSERT','add new','gr'],['UPDATE','change','am'],['DELETE','remove','pk'],['SELECT','read','cy']].forEach((v,i)=>
+    card({x:100+i*440,y:540,w:390,h:130,col:v[2],name:v[0],sub:v[1],nmS:34,b:4}));
+  card({x:330,y:720,w:1260,h:120,col:'gr',name:'OLTP = Online Transaction Processing',sub:'fast, small, constant: the daily work',b:5});
+});
+
+/* 3 · NEED FOR HISTORY */
+slide({title:'We Need History',era:'The problem',col:'pk',caps:[
+  'But businesses also want to learn from the past.',
+  'Customers use the app all day.',
+  'Their data sits in the operational database.',
+  'An analyst arrives with a big question.',
+  'Years of data must be scanned: a heavy query.',
+  'The database struggles. Everyone shares the same load.',
+  'Customers wait! Analysis must not hurt daily work.'
+]},()=>{
+  card({x:100,y:170,w:360,h:200,col:'cy',ic:'user',name:'App users',sub:'orders · payments',b:1});
+  arrow([[460,270],[760,410]],'cy',2,{pk:1});
+  card({x:760,y:330,w:400,h:250,col:'gr',ic:'db',name:'Operational DB',sub:"today's transactions",alt:'Overloaded!',b:2,bad:5,focus:5});
+  card({x:100,y:500,w:360,h:200,col:'cy',ic:'chart',name:'Analyst',sub:'5 years of sales?',b:3});
+  arrow([[460,600],[760,500]],'am',4,{pk:1,dur:1.6});
+  tag({x:480,y:628,t:'heavy query',col:'am',b:4});
+  arrow([[1160,455],[1400,455]],'pk',6);
+  card({x:1400,y:355,w:420,h:200,col:'pk',ic:'clock',name:'Customers wait…',sub:'app gets slow',b:6});
+});
+
+/* 4 · DATA WAREHOUSE */
+slide({title:'The Data Warehouse',era:'1980s–1990s',col:'gr',caps:[
+  'The fix: give analysis its own home.',
+  'Daily systems keep running the business.',
+  '<b>ETL</b> copies the data out and cleans it.',
+  'A <b>Data Warehouse</b> keeps years of clean, combined history.',
+  'BI tools turn it into reports and dashboards.',
+  'Two worlds: daily work stays fast, analysis runs freely.'
+]},()=>{
+  const X=[90,550,1010,1470],Y=300,W=330,H=260;
+  card({x:X[0],y:Y,w:W,h:H,col:'gr',ic:'db',name:'Operational DBs',sub:'Orders · Payments · CRM',b:1});
+  arrow([[X[0]+W,Y+130],[X[1],Y+130]],'pu',2,{pk:1});
+  card({x:X[1],y:Y,w:W,h:H,col:'pu',ic:'gear',name:'ETL',sub:'Extract, Transform, Load',b:2});
+  arrow([[X[1]+W,Y+130],[X[2],Y+130]],'gr',3,{pk:1});
+  card({x:X[2],y:Y,w:W,h:H,col:'gr',ic:'warehouse',name:'Data Warehouse',sub:'history · OLAP',b:3});
+  arrow([[X[2]+W,Y+130],[X[3],Y+130]],'cy',4,{pk:1});
+  card({x:X[3],y:Y,w:W,h:H,col:'cy',ic:'chart',name:'BI / Reports',sub:'dashboards',b:4});
+  zone({x:60,y:250,w:390,h:360,col:'gr',t:'Daily work · OLTP',b:5});
+  zone({x:980,y:250,w:850,h:360,col:'cy',t:'Analysis · OLAP',b:5});
+});
+
+/* 5 · MPP + COLUMNAR */
+slide({title:'Faster Warehouses',era:'1990s–2000s',col:'pu',caps:[
+  'Warehouses grew huge. How do we stay fast?',
+  'One big server slows down as data grows.',
+  '<b>MPP</b>: a coordinator splits the work across machines.',
+  'Node 1 handles part of the data…',
+  '…Node 2 works on its part at the same time…',
+  '…and Node 3 too. Results are combined: much faster.',
+  'Another trick is how data is stored. Rows read everything.',
+  '<b>Columnar</b> storage reads only the column you need.'
+]},()=>{
+  zone({x:80,y:170,w:860,h:660,col:'pu',t:'MPP · many machines',b:2});
+  card({x:120,y:375,w:300,h:260,col:'pk',ic:'server',name:'One server',sub:'data grows → slow',b:1,off:2});
+  card({x:120,y:375,w:300,h:260,col:'pu',ic:'gear',name:'Coordinator',sub:'splits the work',b:2});
+  [['Node 1','part 1'],['Node 2','part 2'],['Node 3','part 3']].forEach((v,i)=>{
+    const y=230+i*200;
+    arrow([[420,505],[600,y+75]],'pu',3+i,{pk:1});
+    card({x:600,y,w:300,h:150,col:'pu',ic:null,name:v[0],sub:v[1],b:3+i});
+  });
+  zone({x:980,y:170,w:860,h:660,col:'gr',t:'Columnar · read less',b:6});
+  table({x:1020,y:330,w:780,cols:'215px 140px 215px 1fr',head:['Customer_ID','Name','City','Revenue'],
+    rows:[['101','Amit','Bangalore','5000'],['102','Raj','Mumbai','7000'],['103','Sam','Delhi','9000']],rev:3,col:'gr',b:6,hl:7});
+  tag({x:1020,y:640,t:'Row-based: reads ALL columns',col:'pk',b:6,off:7});
+  tag({x:1020,y:640,t:'Columnar: reads ONLY Revenue',col:'gr',b:7});
+});
+
+/* 6 · DATA LAKE */
+slide({title:'The Data Lake',era:'2000s–2010s',col:'cy',caps:[
+  'Then the internet brought new kinds of data.',
+  'Application logs and JSON events.',
+  'Images and videos.',
+  'Sensor readings and website clicks.',
+  'A <b>Data Lake</b> stores it all, raw, in any format, cheaply.',
+  '<b>Spark</b> cleans and prepares the data at scale.',
+  'Business-ready data flows into the warehouse.'
+]},()=>{
+  [['json','Logs &amp; JSON','app events','cy'],['image','Images &amp; Video','unstructured','am'],['sensor','IoT &amp; Clicks','sensors · web','pk']].forEach((v,i)=>{
+    const y=220+i*200;
+    card({x:90,y,w:360,h:150,col:v[3],ic:null,name:v[1],sub:v[2],b:1+i});
+  });
+  [295,495,695].forEach((cy,i)=>arrow([[450,cy],[690,[430,495,560][i]]],['cy','am','pk'][i],4,{pk:1}));
+  card({x:690,y:365,w:330,h:260,col:'gr',ic:'lake',name:'Data Lake',sub:'store raw,<br>decide later',b:4});
+  arrow([[1020,495],[1150,495]],'pu',5,{pk:1});
+  card({x:1150,y:365,w:290,h:260,col:'pu',ic:'gear',name:'Spark',sub:'clean &amp; prepare',b:5});
+  arrow([[1440,495],[1560,495]],'gr',6,{pk:1});
+  card({x:1560,y:365,w:280,h:260,col:'gr',ic:'warehouse',name:'Data Warehouse',sub:'business-ready',b:6});
+});
+
+/* 7 · CLOUD DATA WAREHOUSE */
+slide({title:'Cloud Data Warehouse',era:'Cloud era',col:'cy',caps:[
+  'Next: warehouses moved to the cloud.',
+  'Data sits in cloud <b>storage</b>: shared, cheap, easy to grow.',
+  '<b>Compute</b> 1 runs the ETL jobs.',
+  'Compute 2 runs reports, without slowing the others.',
+  'Compute 3 runs analytics. Storage and compute scale <b>separately</b>.',
+  'Examples: Redshift, BigQuery and Snowflake.'
+]},()=>{
+  zone({x:100,y:150,w:1720,h:570,col:'cy',t:'Cloud · AWS · Azure · GCP',b:1});
+  card({x:150,y:500,w:1620,h:190,col:'gr',ic:'cloud',name:'Shared Storage',sub:'one copy of the data, grows on its own',b:1});
+  [['Compute 1','ETL jobs'],['Compute 2','Reports'],['Compute 3','Analytics']].forEach((v,i)=>{
+    const x=150+i*590;
+    arrow([[x+220,400],[x+220,500]],'pu',2+i,{pk:1});
+    card({x,y:200,w:440,h:200,col:'pu',ic:'server',name:v[0],sub:v[1],b:2+i});
+  });
+  ['Amazon Redshift','Google BigQuery','Snowflake'].forEach((t,i)=>card({x:190+i*530,y:765,w:480,h:90,col:'cy',name:t,b:5}));
+});
+
+/* 8 · LAKEHOUSE */
+slide({title:'The Lakehouse',era:'Today',col:'gr',caps:[
+  'Can we get the best of both worlds?',
+  'A <b>Data Lake</b>: any data, cheap storage.',
+  'A <b>Data Warehouse</b>: fast, reliable SQL for reports.',
+  'The <b>Lakehouse</b> combines both on one platform.',
+  'Bronze: raw data lands here.',
+  'Silver: cleaned and standardised.',
+  'Gold: business-ready, powering reports and BI.'
+]},()=>{
+  card({x:220,y:170,w:480,h:210,col:'cy',ic:'lake',name:'Data Lake',sub:'any data · cheap',b:1});
+  tx({x:760,y:230,w:200,s:96,t:'+',col:'wh',b:2});
+  card({x:1220,y:170,w:480,h:210,col:'pu',ic:'warehouse',name:'Data Warehouse',sub:'fast SQL · reliable',b:2});
+  arrow([[460,380],[700,490]],'cy',3);
+  arrow([[1460,380],[1220,490]],'pu',3);
+  card({x:560,y:490,w:800,h:170,col:'gr',name:'Lakehouse',sub:'Lake + Warehouse in one<br>Databricks · Delta Lake',nmS:44,b:3});
+  [['Bronze','raw data','br'],['Silver','cleaned','sl'],['Gold','business-ready','am']].forEach((v,i)=>{
+    const x=310+i*460;
+    if(i>0)arrow([[x-80,775],[x,775]],v[2],4+i);
+    card({x,y:720,w:380,h:110,col:v[2],name:v[0],sub:v[1],b:4+i});
+  });
+});
+
+/* 9 · RECAP */
+slide({title:'The Journey So Far',era:'Recap',col:'am',lit:[7],caps:[
+  "Let's recap the journey.",
+  'Files and Excel: simple, but messy copies.',
+  'Databases: reliable daily operations (OLTP).',
+  'Data Warehouse: history, kept separate for analysis.',
+  'MPP and columnar: fast at big scale.',
+  'Data Lake: any kind of data, stored cheaply.',
+  'Cloud warehouse: storage and compute scale separately.',
+  'Lakehouse: lake + warehouse. <b>Each step solved the last step’s problem.</b>'
+]},()=>{
+  const P=[['Files &amp; Excel','Easy, but messy copies','am'],['Database','Reliable daily work','cy'],['Data Warehouse','History for analysis','gr'],
+           ['MPP + Columnar','Fast at big scale','pu'],['Data Lake','Any data, cheap storage','cy'],['Cloud Warehouse','Scale on demand','pu'],['Lakehouse','Lake + Warehouse together','gr']];
+  P.forEach((v,i)=>{
+    const x=Math.round(250+i*236.67),b=i+1,up=i%2===0,Y=480;
+    if(i>0)arrow([[Math.round(250+(i-1)*236.67)+34,Y],[x-34,Y]],v[2],b);
+    arrow(up?[[x,Y-34],[x,Y-82]]:[[x,Y+34],[x,Y+82]],v[2],b,{nohead:true});
+    cur.html+=`<div class="node it"${at({b})} ${sty({col:v[2]},`left:${x-34}px;top:${Y-34}px;`)}>${b}</div>`;
+    card({x:x-170,y:up?Y-82-170:Y+82,w:340,h:170,col:v[2],name:v[0],sub:v[1],b});
+  });
+});
+
+/* ================= ENGINE ================= */
+const root=document.getElementById('slides'),stage=document.getElementById('stage'),capEl=document.getElementById('cap'),cnt=document.getElementById('cnt');
+let n=0;
+slides.forEach(s=>{
+  const el=document.createElement('div');el.className='slide';
+  const col=C[s.col||'cy'];
+  const head=s.cover?'':`<div class="title" style="--c:${col[0]};--rgb:${col[1]}"><span class="num">${++n}</span>${s.title}</div><div class="era">${s.era}</div>`;
+  el.innerHTML=`<svg class="fx" viewBox="0 0 1920 1080">${s.svg}</svg>${head}${s.html}`;
+  root.appendChild(el);s.el=el;s.last=s.caps.length-1;
+});
+let si=0,bi=0,lastCap=null;
+const N=slides.length;
+
+function render(){
+  const s=slides[si];
+  slides.forEach((x,i)=>x.el.classList.toggle('cur',i===si));
+  s.el.classList.toggle('lit',s.lit.includes(bi));
+  s.el.querySelectorAll('[data-b]').forEach(e=>{
+    const b=+e.dataset.b,off=e.dataset.off?+e.dataset.off:1e9;
+    const foc=e.dataset.focus?e.dataset.focus.split(',').map(Number).includes(bi):false;
+    const on=bi>=b&&bi<off;
+    e.classList.toggle('on',on);
+    e.classList.toggle('new',on&&(b===bi||foc));
+    e.classList.toggle('old',on&&b!==bi&&!foc);
+  });
+  s.el.querySelectorAll('[data-bad]').forEach(e=>e.classList.toggle('bad',bi>=+e.dataset.bad));
+  s.el.querySelectorAll('[data-hl]').forEach(e=>e.classList.toggle('hl',bi>=+e.dataset.hl));
+  const c=s.caps[bi];
+  if(c!==lastCap){capEl.innerHTML='<span>'+c+'</span>';capEl.classList.remove('in');void capEl.offsetWidth;capEl.classList.add('in');lastCap=c;}
+  cnt.textContent=`Slide ${si+1}/${N} · Step ${bi}/${s.last}`;
+  try{history.replaceState(null,'','#'+(si+1)+'.'+bi);}catch(e){}
+}
+function next(){if(bi<slides[si].last)bi++;else if(si<N-1){si++;bi=0;}render();}
+function prev(){if(bi>0)bi--;else if(si>0){si--;bi=slides[si].last;}render();}
+function fit(){const k=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform=`translate(-50%,-50%) scale(${k})`;}
+
+stage.addEventListener('click',next);
+[['bn',next],['bp',prev]].forEach(([id,f])=>{
+  const b=document.getElementById(id);
+  b.addEventListener('mousedown',e=>e.preventDefault());
+  b.addEventListener('click',e=>{e.stopPropagation();f();});
+});
+const blk=document.getElementById('blk');
+blk.addEventListener('click',()=>blk.style.display='none');
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key;
+  if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(k)){e.preventDefault();next();}
+  else if(['ArrowLeft','ArrowUp','PageUp'].includes(k)){e.preventDefault();prev();}
+  else if(k==='Home'){e.preventDefault();si=0;bi=0;render();}
+  else if(k==='End'){e.preventDefault();si=N-1;bi=slides[si].last;render();}
+  else if(k==='f'||k==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();}
+  else if(k==='b'||k==='B'){blk.style.display=blk.style.display==='block'?'none':'block';}
+});
+addEventListener('resize',fit);
+(function(){const m=location.hash.match(/^#(\d+)\.(\d+)$/);if(m){const a=+m[1]-1,b=+m[2];if(slides[a]&&b<=slides[a].last){si=a;bi=b;}}})();
+fit();render();
+</script>
+</body>
+</html>
